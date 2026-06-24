@@ -1,0 +1,35 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_24-eb9f1bbec2e2b0be544f8bf3bcc4519d57835b19",
+  "solcVersion": "0.8.24",
+  "solcLongVersion": "0.8.24+commit.e11b9ed9",
+  "userSourceNameMap": {
+    "contracts/ProductCounterfeitRegistry.sol": "project/contracts/ProductCounterfeitRegistry.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/ProductCounterfeitRegistry.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ncontract ProductCounterfeitRegistry {\n    enum Role {\n        Manufacturer,\n        Distributor,\n        Retailer,\n        Customer,\n        Admin\n    }\n\n    enum Action {\n        Registered,\n        Transferred\n    }\n\n    struct Product {\n        bool exists;\n        string productId;\n        string name;\n        string manufacturerDetails;\n        string batchNumber;\n        uint256 manufacturingDate;\n        address manufacturer;\n        address currentOwner;\n        uint256 registeredAt;\n    }\n\n    struct Txn {\n        uint256 timestamp;\n        Action action;\n        address actor;\n        address from;\n        address to;\n        string location;\n        string note;\n    }\n\n    address public admin;\n    mapping(address => Role) public roles;\n\n    mapping(bytes32 => Product) private products;\n    mapping(bytes32 => Txn[]) private histories;\n\n    event RoleUpdated(address indexed user, Role role);\n    event ProductRegistered(bytes32 indexed productKey, string productId, address indexed manufacturer);\n    event ProductTransferred(\n        bytes32 indexed productKey,\n        string productId,\n        address indexed from,\n        address indexed to,\n        string location,\n        string note\n    );\n\n    modifier onlyAdmin() {\n        require(msg.sender == admin, \"not admin\");\n        _;\n    }\n\n    constructor() {\n        admin = msg.sender;\n        roles[msg.sender] = Role.Admin;\n        emit RoleUpdated(msg.sender, Role.Admin);\n    }\n\n    function setRole(address user, Role role) external onlyAdmin {\n        roles[user] = role;\n        emit RoleUpdated(user, role);\n    }\n\n    function productKey(string memory productId) public pure returns (bytes32) {\n        return keccak256(abi.encodePacked(productId));\n    }\n\n    function registerProduct(\n        string calldata productId,\n        string calldata name,\n        string calldata manufacturerDetails,\n        string calldata batchNumber,\n        uint256 manufacturingDate\n    ) external {\n        require(roles[msg.sender] == Role.Manufacturer || roles[msg.sender] == Role.Admin, \"not manufacturer\");\n        require(bytes(productId).length > 0, \"productId empty\");\n\n        bytes32 key = productKey(productId);\n        require(!products[key].exists, \"already registered\");\n\n        products[key] = Product({\n            exists: true,\n            productId: productId,\n            name: name,\n            manufacturerDetails: manufacturerDetails,\n            batchNumber: batchNumber,\n            manufacturingDate: manufacturingDate,\n            manufacturer: msg.sender,\n            currentOwner: msg.sender,\n            registeredAt: block.timestamp\n        });\n\n        histories[key].push(\n            Txn({\n                timestamp: block.timestamp,\n                action: Action.Registered,\n                actor: msg.sender,\n                from: address(0),\n                to: msg.sender,\n                location: \"\",\n                note: \"\"\n            })\n        );\n\n        emit ProductRegistered(key, productId, msg.sender);\n    }\n\n    function transferProduct(\n        string calldata productId,\n        address to,\n        string calldata location,\n        string calldata note\n    ) external {\n        require(to != address(0), \"to is zero\");\n\n        bytes32 key = productKey(productId);\n        require(products[key].exists, \"not registered\");\n\n        Product storage p = products[key];\n        require(p.currentOwner == msg.sender, \"not owner\");\n\n        address from = p.currentOwner;\n        p.currentOwner = to;\n\n        histories[key].push(\n            Txn({\n                timestamp: block.timestamp,\n                action: Action.Transferred,\n                actor: msg.sender,\n                from: from,\n                to: to,\n                location: location,\n                note: note\n            })\n        );\n\n        emit ProductTransferred(key, productId, from, to, location, note);\n    }\n\n    function verifyProduct(string calldata productId) external view returns (bool exists, address currentOwner) {\n        bytes32 key = productKey(productId);\n        return (products[key].exists, products[key].currentOwner);\n    }\n\n    function getProduct(string calldata productId) external view returns (Product memory) {\n        bytes32 key = productKey(productId);\n        require(products[key].exists, \"not registered\");\n        return products[key];\n    }\n\n    function getProductHistory(string calldata productId) external view returns (Txn[] memory) {\n        bytes32 key = productKey(productId);\n        require(products[key].exists, \"not registered\");\n        return histories[key];\n    }\n}\n\n"
+      }
+    }
+  }
+}
